@@ -62,10 +62,10 @@ init_per_suite(_Config) ->
         <<"username">> => Username2,
         <<"password">> => Password2
     },
-    Path = [?BASEPATH, <<"/v1/signup">>],
+    Path = path([?BASEPATH, <<"/v1/signup">>]),
     #{status := {201, _}} = jhn_shttpc:post(Path, encode(User1), opts()),
     #{status := {201, _}} = jhn_shttpc:post(Path, encode(User2), opts()),
-    LoginPath = [?BASEPATH, <<"/v1/login">>],
+    LoginPath = path([?BASEPATH, <<"/v1/login">>]),
     #{status := {200, _}, body := LoginRespBody} = jhn_shttpc:post(
         LoginPath,
         encode(#{
@@ -89,7 +89,7 @@ init_per_suite(_Config) ->
     [_, Payload2, _] = jhn_bstring:tokens(Token2, <<".">>),
     #{<<"id">> := UserId2} =
         UserObj2 = decode(base64:decode(Payload2, #{mode => urlsafe, padding => false})),
-    CallbackPath = [?BASEPATH, <<"/v1/callback">>],
+    CallbackPath = path([?BASEPATH, <<"/v1/callback">>]),
     CallbackObject = #{
         type => <<"email">>,
         value => <<"my@email.com">>,
@@ -104,13 +104,13 @@ init_per_suite(_Config) ->
         <<"type">> => <<"1to1">>,
         <<"participants">> => [#{<<"id">> => UserId2}]
     },
-    ChatPath = [?BASEPATH, <<"/client/chat">>],
+    ChatPath = path([?BASEPATH, <<"/client/chat">>]),
     #{status := {201, _}, body := ChatRespBody} = jhn_shttpc:post(
         ChatPath, encode(Chat), opts(Token)
     ),
     Device = #{<<"name">> => <<"my device">>},
     DeviceId = chatli_uuid:get_v4(),
-    DevicePath = [?BASEPATH, <<"/client/device/">>, DeviceId],
+    DevicePath = path([?BASEPATH, <<"/client/device/">>, DeviceId]),
     #{status := {200, _}} = jhn_shttpc:put(DevicePath, encode(Device), opts(Token)),
     [
         {user1, #{
@@ -141,18 +141,18 @@ end_per_suite(Config) ->
         object := #{<<"id">> := Id2},
         token := Token2
     } = proplists:get_value(user2, Config),
-    Path = [?BASEPATH, <<"/client/user/">>, Id],
+    Path = path([?BASEPATH, <<"/client/user/">>, Id]),
     jhn_shttpc:delete(Path, opts(Token)),
-    Path2 = [?BASEPATH, <<"/client/user/">>, Id2],
+    Path2 = path([?BASEPATH, <<"/client/user/">>, Id2]),
     jhn_shttpc:delete(Path2, opts(Token2)),
     #{<<"id">> := ChatId} = proplists:get_value(chat, Config),
-    ChatPath = [?BASEPATH, <<"/client/chat/">>, ChatId],
+    ChatPath = path([?BASEPATH, <<"/client/chat/">>, ChatId]),
     #{status := {200, _}} = jhn_shttpc:delete(ChatPath, opts(Token)),
     #{<<"id">> := DeviceId} = proplists:get_value(device, Config),
-    DevicePath = [?BASEPATH, <<"/client/device/">>, DeviceId],
+    DevicePath = path([?BASEPATH, <<"/client/device/">>, DeviceId]),
     #{status := {200, _}} = jhn_shttpc:delete(DevicePath, opts(Token)),
     #{<<"id">> := CallbackId} = proplists:get_value(callback, Config),
-    CallbackPath = [?BASEPATH, <<"/v1/callback/">>, CallbackId],
+    CallbackPath = path([?BASEPATH, <<"/v1/callback/">>, CallbackId]),
     #{status := {200, _}} = jhn_shttpc:delete(CallbackPath, opts()),
     ok.
 
@@ -250,21 +250,21 @@ all() ->
 %%--------------------------------------------------------------------
 get_all_users(Config) ->
     #{token := Token} = proplists:get_value(user1, Config),
-    Path = [?BASEPATH, <<"/client/user">>],
+    Path = path([?BASEPATH, <<"/client/user">>]),
     #{status := {200, _}, body := RespBody} = jhn_shttpc:get(Path, opts(Token)),
     4 = length(decode(RespBody)).
 
 list_participant(Config) ->
     #{token := Token} = proplists:get_value(user1, Config),
     #{<<"id">> := ChatId} = proplists:get_value(chat, Config),
-    Path = [?BASEPATH, <<"/client/chat/">>, ChatId, <<"/participant">>],
+    Path = path([?BASEPATH, <<"/client/chat/">>, ChatId, <<"/participant">>]),
     #{status := {200, _}, body := RespBody} = jhn_shttpc:get(Path, opts(Token)),
     #{<<"participants">> := Participants} = decode(RespBody),
     1 = length(Participants).
 
 get_all_chats(Config) ->
     #{token := Token} = proplists:get_value(user1, Config),
-    Path = [?BASEPATH, <<"/client/chat/">>],
+    Path = path([?BASEPATH, <<"/client/chat/">>]),
     #{status := {200, _}, body := RespBody} = jhn_shttpc:get(Path, opts(Token)),
     [#{<<"participants">> := Participants}] = decode(RespBody),
     1 = length(Participants).
@@ -279,7 +279,7 @@ create_same_chat_again(Config) ->
         <<"type">> => <<"1to1">>,
         <<"participants">> => [#{<<"id">> => UserId2}]
     },
-    ChatPath = [?BASEPATH, <<"/client/chat">>],
+    ChatPath = path([?BASEPATH, <<"/client/chat">>]),
     #{status := {201, _}, body := ChatRespBody} = jhn_shttpc:post(
         ChatPath, encode(Chat), opts(Token)
     ),
@@ -289,9 +289,9 @@ remove_participant(Config) ->
     #{token := Token} = proplists:get_value(user1, Config),
     #{object := #{<<"id">> := UserId2}} = proplists:get_value(user2, Config),
     #{<<"id">> := ChatId} = proplists:get_value(chat, Config),
-    Path = [?BASEPATH, <<"/client/chat/">>, ChatId, <<"/participant/">>, UserId2],
+    Path = path([?BASEPATH, <<"/client/chat/">>, ChatId, <<"/participant/">>, UserId2]),
     #{status := {200, _}} = jhn_shttpc:delete(Path, opts(Token)),
-    ListPath = [?BASEPATH, <<"/client/chat/">>, ChatId, <<"/participant">>],
+    ListPath = path([?BASEPATH, <<"/client/chat/">>, ChatId, <<"/participant">>]),
     #{status := {200, _}, body := RespBody} = jhn_shttpc:get(ListPath, opts(Token)),
     #{<<"participants">> := Participants} = decode(RespBody),
     0 = length(Participants).
@@ -304,7 +304,7 @@ send_message(Config) ->
     #{<<"id">> := ChatId} = proplists:get_value(chat, Config),
     #{<<"id">> := DeviceId} = proplists:get_value(device, Config),
     websocket([<<"/client/device/">>, DeviceId, <<"/user/">>, UserId, <<"/ws">>], Token),
-    Path = [?BASEPATH, <<"/client/message">>],
+    Path = path([?BASEPATH, <<"/client/message">>]),
     #{status := {201, _}, body := MessageBody} = jhn_shttpc:post(
         Path,
         encode(#{
@@ -319,29 +319,29 @@ send_message(Config) ->
 get_all_message(Config) ->
     #{token := Token} = proplists:get_value(user1, Config),
     #{<<"id">> := ChatId} = proplists:get_value(chat, Config),
-    Path = [?BASEPATH, <<"/client/chat/">>, ChatId, <<"/message">>],
+    Path = path([?BASEPATH, <<"/client/chat/">>, ChatId, <<"/message">>]),
     #{status := {200, _}, body := RespBody} = jhn_shttpc:get(Path, opts(Token)),
     [#{<<"id">> := MessageId}] = [MessageObj] = decode(RespBody),
-    MessagePath = [?BASEPATH, <<"/client/chat/">>, ChatId, <<"/message/">>, MessageId],
+    MessagePath = path([?BASEPATH, <<"/client/chat/">>, ChatId, <<"/message/">>, MessageId]),
     #{status := {200, _}, body := MessageRespBody} = jhn_shttpc:get(MessagePath, opts(Token)),
     MessageObj = decode(MessageRespBody).
 
 get_filtered_message(Config) ->
     #{token := Token} = proplists:get_value(user1, Config),
     #{<<"id">> := ChatId} = proplists:get_value(chat, Config),
-    StartTimestamp = integer_to_binary(proplists:get_value(timestamp, Config)),
-    Path = [?BASEPATH, <<"/client/chat/">>, ChatId, <<"/message?after=">>, StartTimestamp],
+    StartTimestamp = proplists:get_value(timestamp, Config),
+    Path = path([?BASEPATH, <<"/client/chat/">>, ChatId, <<"/message?after=">>, StartTimestamp]),
     #{status := {200, _}, body := RespBody} = jhn_shttpc:get(Path, opts(Token)),
     [#{<<"id">> := MessageId}] = [MessageObj] = decode(RespBody),
-    MessagePath = [?BASEPATH, <<"/client/chat/">>, ChatId, <<"/message/">>, MessageId],
+    MessagePath = path([?BASEPATH, <<"/client/chat/">>, ChatId, <<"/message/">>, MessageId]),
     #{status := {200, _}, body := MessageRespBody} = jhn_shttpc:get(MessagePath, opts(Token)),
     MessageObj = decode(MessageRespBody),
-    Path2 = [?BASEPATH, <<"/client/chat/">>, ChatId, <<"/message?before=">>, StartTimestamp],
+    Path2 = path([?BASEPATH, <<"/client/chat/">>, ChatId, <<"/message?before=">>, StartTimestamp]),
     #{status := {200, _}, body := RespBody2} = jhn_shttpc:get(Path2, opts(Token)),
     [] = decode(RespBody2).
 
 get_historic_message(Config) ->
-    Path = [?BASEPATH, <<"/v1/history">>],
+    Path = path([?BASEPATH, <<"/v1/history">>]),
     Body = encode(#{
         type => <<"email">>,
         value => <<"my@email.com">>,
@@ -352,17 +352,17 @@ get_historic_message(Config) ->
 get_all_devices(Config) ->
     #{token := Token} = proplists:get_value(user1, Config),
     #{<<"id">> := DeviceId} = DeviceObj = proplists:get_value(device, Config),
-    Path = [?BASEPATH, <<"/client/device">>],
+    Path = path([?BASEPATH, <<"/client/device">>]),
     #{status := {200, _}, body := RespBody} = jhn_shttpc:get(Path, opts(Token)),
     [#{<<"id">> := DeviceId2}] = [DeviceObj] = decode(RespBody),
     DeviceId = DeviceId2,
-    DevicePath = [?BASEPATH, <<"/client/device/">>, DeviceId],
+    DevicePath = path([?BASEPATH, <<"/client/device/">>, DeviceId]),
     #{status := {200, _}, body := DeviceRespBody} = jhn_shttpc:get(DevicePath, opts(Token)),
     DeviceObj = decode(DeviceRespBody).
 
 get_callback(Config) ->
     #{<<"id">> := CallbackId} = proplists:get_value(callback, Config),
-    Path = [?BASEPATH, <<"/v1/callback/">>, CallbackId],
+    Path = path([?BASEPATH, <<"/v1/callback/">>, CallbackId]),
     #{status := {200, _}, body := RespBody} = jhn_shttpc:get(Path, opts()),
     #{<<"id">> := CallbackId} = decode(RespBody).
 
@@ -374,30 +374,26 @@ upload_attachment(Config) ->
     #{<<"id">> := ChatId} = proplists:get_value(chat, Config),
     #{<<"id">> := DeviceId} = proplists:get_value(device, Config),
     websocket([<<"/client/device/">>, DeviceId, <<"/user/">>, UserId, <<"/ws">>], Token),
-    Path = [?BASEPATH, <<"/client/message">>],
-    {ok, Cwd} = file:get_cwd(),
-    Tokenized = string:tokens(Cwd, "/"),
-    {NewPath, _} = lists:splitwith(fun(X) -> X =/= "chatli" end, Tokenized),
-    NewPath2 = "/" ++ string:join(NewPath, "/") ++ "/chatli/test/",
-    {ok, Data} = file:read_file(NewPath2 ++ "itworks.jpg"),
-    Filename = filename:basename(NewPath2 ++ "itworks.jpg"),
+    Path = path([?BASEPATH, <<"/client/message">>]),
+    Filename = "itworks.jpg",
+    {ok, Data} = file:read_file(filename:join(filename:dirname(?FILE), Filename)),
     Boundary = chatli_uuid:get_v4(),
     Formatted = format_multipart_formdata(
-        Data, [{<<"chat_id">>, ChatId}], <<"itworks">>, [Filename], <<"image/jpeg">>, Boundary
+        Data, [{~"chat_id", segment(ChatId)}], ~"itworks", [Filename], <<"image/jpeg">>, Boundary
     ),
     #{status := {201, _}, body := MessageBody} = jhn_shttpc:post(
         Path, Formatted, opts(attachment, Token, Boundary)
     ),
     #{<<"id">> := MessageId} = decode(MessageBody),
     await_ws_message(MessageId),
-    MessagePath = [?BASEPATH, <<"/client/chat/">>, ChatId, <<"/message/">>, MessageId],
+    MessagePath = path([?BASEPATH, <<"/client/chat/">>, ChatId, <<"/message/">>, MessageId]),
     #{status := {200, _}, body := MessageRespBody} = jhn_shttpc:get(MessagePath, opts(Token)),
     #{
         <<"id">> := MessageId,
         <<"payload">> := #{<<"url">> := Url}
     } = decode(MessageRespBody),
     ct:log("attachment url: ~p", [Url]),
-    AttachmentPath = [?BASEPATH, "/client/", Url],
+    AttachmentPath = path([?BASEPATH, ~"/client/", Url]),
     #{status := {200, _}, body := AttachmentBody} = jhn_shttpc:get(AttachmentPath, opts(Token)),
     AttachmentBody = Data.
 
@@ -481,53 +477,45 @@ websocket(Path, Token) ->
 
 -spec format_multipart_formdata(Data, Params, Name, FileNames, MimeType, Boundary) -> binary() when
     Data :: binary(),
-    Params :: list(),
+    Params :: [{binary(), binary()}],
     Name :: binary(),
-    FileNames :: list(),
+    FileNames :: [string()],
     MimeType :: binary(),
     Boundary :: binary().
 format_multipart_formdata(Data, Params, Name, FileNames, MimeType, Boundary) ->
-    StartBoundary = erlang:iolist_to_binary([<<"--">>, Boundary]),
-    LineSeparator = <<"\r\n">>,
-    WithParams = lists:foldl(
-        fun({Key, Value}, Acc) ->
-            erlang:iolist_to_binary([
-                Acc,
-                StartBoundary,
-                LineSeparator,
-                <<"Content-Disposition: form-data; name=\"">>,
-                Key,
-                <<"\"">>,
-                LineSeparator,
-                LineSeparator,
-                Value,
-                LineSeparator
-            ])
-        end,
-        <<"">>,
-        Params
-    ),
-    WithPaths = lists:foldl(
-        fun(FileName, Acc) ->
-            erlang:iolist_to_binary([
-                Acc,
-                StartBoundary,
-                LineSeparator,
-                <<"Content-Disposition: form-data; name=\"">>,
-                Name,
-                <<"\"; filename=\"">>,
-                FileName,
-                <<"\"">>,
-                LineSeparator,
-                <<"Content-Type: ">>,
-                MimeType,
-                LineSeparator,
-                LineSeparator,
-                Data,
-                LineSeparator
-            ])
-        end,
-        WithParams,
-        FileNames
-    ),
-    erlang:iolist_to_binary([WithPaths, StartBoundary, <<"--">>, LineSeparator]).
+    Start = <<"--", Boundary/binary>>,
+    Sep = ~"\r\n",
+    ParamParts = [
+        [Start, Sep, ~"Content-Disposition: form-data; name=\"", Key, ~"\"", Sep, Sep, Value, Sep]
+     || {Key, Value} <- Params
+    ],
+    FileParts = [
+        [
+            Start,
+            Sep,
+            ~"Content-Disposition: form-data; name=\"",
+            Name,
+            ~"\"; filename=\"",
+            FileName,
+            ~"\"",
+            Sep,
+            ~"Content-Type: ",
+            MimeType,
+            Sep,
+            Sep,
+            Data,
+            Sep
+        ]
+     || FileName <- FileNames
+    ],
+    iolist_to_binary([ParamParts, FileParts, Start, ~"--", Sep]).
+
+-spec path([term()]) -> binary().
+path(Parts) ->
+    <<<<(segment(Part))/binary>> || Part <- Parts>>.
+
+-spec segment(term()) -> binary().
+segment(Part) when is_binary(Part) ->
+    Part;
+segment(Part) when is_integer(Part) ->
+    integer_to_binary(Part).
