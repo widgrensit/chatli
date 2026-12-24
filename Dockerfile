@@ -1,5 +1,5 @@
 # Build stage 0
-FROM erlang:28.3.1.0-alpine
+FROM erlang:29.2.0.0-alpine
 
 # Set working directory
 RUN mkdir /buildroot
