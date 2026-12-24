@@ -24,28 +24,11 @@ message(#{
         [] ->
             {status, 200};
         FormData ->
-            ChatId = proplists:get_value(<<"chat_id">>, FormData),
-            File2 =
-                case save_file(FormData, [], ChatId) of
-                    [] ->
-                        [];
-                    [File] ->
-                        File
-                end,
-
-            Attachments = build_attachment(File2, ChatId),
-            Message = attachments_message(Id, ChatId, Sender, Attachments, UserAgent),
-            case chatli_db:create_message(Message) of
-                ok ->
-                    try thoas:encode(Message) of
-                        Json ->
-                            ok = chatli_ws_srv:publish(ChatId, Json),
-                            {json, 201, #{}, #{id => Id}}
-                    catch
-                        _:_ -> {status, 500}
-                    end;
+            case proplists:get_value(<<"chat_id">>, FormData) of
+                ChatId when is_binary(ChatId) ->
+                    attachment(Id, ChatId, Sender, FormData, UserAgent);
                 _ ->
-                    {status, 500}
+                    {status, 400}
             end
     end;
 message(#{
@@ -93,8 +76,7 @@ get_attachment(#{
             mime := Mime,
             length := Length
         }} ->
-            {ok, Path} = application:get_env(chatli, download_path),
-            {sendfile, 200, #{}, {0, Length, Path ++ binary_to_list(Id)}, Mime}
+            {sendfile, 200, #{}, {0, Length, attachment_file(Id)}, Mime}
     end.
 
 get_attachment_no_auth(#{
@@ -112,8 +94,7 @@ get_attachment_no_auth(#{
             mime := Mime,
             length := Length
         }} ->
-            {ok, Path} = application:get_env(chatli, download_path),
-            {sendfile, 200, #{}, {0, Length, Path ++ binary_to_list(Id)}, Mime}
+            {sendfile, 200, #{}, {0, Length, attachment_file(Id)}, Mime}
     end.
 
 get_history(#{
@@ -260,7 +241,7 @@ participants(#{
             {ok, User} = chatli_user_db:get(UserId),
             Id = chatli_uuid:get_v4(),
             Message = event_message(Id, ChatId, Sender, User, <<"join">>),
-            chatli_ws_srv:publish(ChatId, Message),
+            ok = chatli_ws_srv:publish(ChatId, thoas:encode(Message)),
             {status, 201};
         Error ->
             logger:warning("participants error: ~p", [Error]),
@@ -306,6 +287,38 @@ create_chat(Object, UserId, Participants, Id) ->
             {status, 500}
     end.
 
+attachment(Id, ChatId, Sender, FormData, UserAgent) ->
+    File =
+        case save_file(FormData, [], ChatId) of
+            [] ->
+                [];
+            [Saved] ->
+                Saved
+        end,
+    Attachments = build_attachment(File, ChatId),
+    Message = attachments_message(Id, ChatId, Sender, Attachments, UserAgent),
+    case chatli_db:create_message(Message) of
+        ok ->
+            try thoas:encode(Message) of
+                Json ->
+                    ok = chatli_ws_srv:publish(ChatId, Json),
+                    {json, 201, #{}, #{id => Id}}
+            catch
+                _:_ -> {status, 500}
+            end;
+        _ ->
+            {status, 500}
+    end.
+
+-spec attachment_file(binary()) -> string().
+attachment_file(Id) ->
+    download_path() ++ binary_to_list(Id).
+
+-spec download_path() -> dynamic().
+download_path() ->
+    {ok, Path} = application:get_env(chatli, download_path),
+    Path.
+
 build_attachment([], _) ->
     #{};
 build_attachment({ok, AttachmentId, Mime, _WhatIs}, ChatId) ->
@@ -348,8 +361,7 @@ save_file([], Acc, _) ->
     Acc;
 save_file([{file, Bytes, Mime, ByteSize} | T], Acc, ChatId) ->
     UUID = chatli_uuid:get_v4(),
-    {ok, Path} = application:get_env(chatli, download_path),
-    File = Path ++ binary_to_list(UUID),
+    File = attachment_file(UUID),
     ok = filelib:ensure_dir(File),
     case file:write_file(File, Bytes) of
         ok ->
