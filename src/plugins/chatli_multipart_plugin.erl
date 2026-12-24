@@ -47,7 +47,7 @@ plugin_info() ->
 multipart(Req0, Acc) ->
     case cowboy_req:read_part(Req0) of
         {ok, Headers, Req1} ->
-            case cow_multipart:form_data(Headers) of
+            case cow_multipart:form_data(maps:map(fun(_, V) -> iolist_to_binary(V) end, Headers)) of
                 {data, FieldName} ->
                     {ok, Body, Req2} = cowboy_req:read_part_body(Req1),
                     multipart(Req2, [{FieldName, Body} | Acc]);

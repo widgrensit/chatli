@@ -109,12 +109,15 @@ handle_call({offline, User, Device, Socket}, _, State) ->
     | {noreply, NewState :: term(), Timeout :: timeout()}
     | {noreply, NewState :: term(), hibernate}
     | {stop, Reason :: term(), NewState :: term()}.
-handle_cast({callback, UserId, Body}, State) ->
+handle_cast({callback, UserId, Body}, State) when is_binary(UserId), is_binary(Body) ->
     {ok, Callbacks} = chatli_db:get_user_callbacks(UserId),
-    {ok, DecodedBody} = thoas:decode(Body),
-    MergedBody = maps:merge(#{<<"to">> => UserId}, DecodedBody),
-    Body2 = thoas:encode(MergedBody),
-    [send_callback(Url, Body2) || #{url := Url} <- Callbacks],
+    case json:decode(Body) of
+        #{} = Decoded ->
+            Body2 = iolist_to_binary(json:encode(maps:merge(#{~"to" => UserId}, Decoded))),
+            [send_callback(Url, Body2) || #{url := Url} <- Callbacks];
+        _ ->
+            ok
+    end,
     {noreply, State};
 handle_cast({publish, Topic, Body}, State) ->
     {ok, Subscribers} = chatli_db:get_participants(Topic),
