@@ -341,13 +341,33 @@ get_filtered_message(Config) ->
     [] = decode(RespBody2).
 
 get_historic_message(Config) ->
+    {ok, Listen} = gen_tcp:listen(8095, [binary, {active, false}, {reuseaddr, true}]),
     Path = path([?BASEPATH, <<"/v1/history">>]),
     Body = encode(#{
         type => <<"email">>,
         value => <<"my@email.com">>,
         timestamp => proplists:get_value(timestamp, Config)
     }),
-    #{status := {200, _}} = jhn_shttpc:post(Path, Body, opts()).
+    #{status := {200, _}} = jhn_shttpc:post(Path, Body, opts()),
+    Request = receive_callback(Listen),
+    ok = gen_tcp:close(Listen),
+    {_, _} = binary:match(string:lowercase(Request), <<"x-li-delivery: retained\r\n">>).
+
+receive_callback(Listen) ->
+    {ok, Socket} = gen_tcp:accept(Listen, 5000),
+    Request = recv_headers(Socket, <<>>),
+    ok = gen_tcp:send(Socket, <<"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n">>),
+    ok = gen_tcp:close(Socket),
+    Request.
+
+recv_headers(Socket, Acc) ->
+    case binary:match(Acc, <<"\r\n\r\n">>) of
+        nomatch ->
+            {ok, Data} = gen_tcp:recv(Socket, 0, 5000),
+            recv_headers(Socket, <<Acc/binary, Data/binary>>);
+        _ ->
+            Acc
+    end.
 
 get_all_devices(Config) ->
     #{token := Token} = proplists:get_value(user1, Config),

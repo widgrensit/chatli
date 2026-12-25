@@ -7,6 +7,7 @@
     start_link/0,
     publish/2,
     callback/2,
+    callback/3,
     online/3,
     offline/3
 ]).
@@ -47,7 +48,10 @@ publish(Topic, Body) ->
     gen_server:cast(?MODULE, {publish, Topic, Body}).
 
 callback(UserId, Body) ->
-    gen_server:cast(?MODULE, {callback, UserId, Body}).
+    callback(UserId, Body, live).
+
+callback(UserId, Body, Delivery) when Delivery =:= live; Delivery =:= retained ->
+    gen_server:cast(?MODULE, {callback, UserId, Body, Delivery}).
 
 online(User, Device, Socket) ->
     gen_server:call(?MODULE, {online, User, Device, Socket}).
@@ -109,12 +113,12 @@ handle_call({offline, User, Device, Socket}, _, State) ->
     | {noreply, NewState :: term(), Timeout :: timeout()}
     | {noreply, NewState :: term(), hibernate}
     | {stop, Reason :: term(), NewState :: term()}.
-handle_cast({callback, UserId, Body}, State) when is_binary(UserId), is_binary(Body) ->
+handle_cast({callback, UserId, Body, Delivery}, State) when is_binary(UserId), is_binary(Body) ->
     {ok, Callbacks} = chatli_db:get_user_callbacks(UserId),
     case json:decode(Body) of
         #{} = Decoded ->
             Body2 = iolist_to_binary(json:encode(maps:merge(#{~"to" => UserId}, Decoded))),
-            [send_callback(Url, Body2) || #{url := Url} <- Callbacks];
+            [send_callback(Url, Body2, Delivery) || #{url := Url} <- Callbacks];
         _ ->
             ok
     end,
@@ -122,7 +126,7 @@ handle_cast({callback, UserId, Body}, State) when is_binary(UserId), is_binary(B
 handle_cast({publish, Topic, Body}, State) ->
     {ok, Subscribers} = chatli_db:get_participants(Topic),
     [send(Body, online_sockets(UserId)) || #{user_id := UserId} <- Subscribers],
-    [gen_server:cast(self(), {callback, UserId, Body}) || #{user_id := UserId} <- Subscribers],
+    [gen_server:cast(self(), {callback, UserId, Body, live}) || #{user_id := UserId} <- Subscribers],
     {noreply, State}.
 
 %%--------------------------------------------------------------------
@@ -197,7 +201,11 @@ send(Body, Sockets) ->
 online_sockets(User) ->
     ets:match(online, {User, '_', '$1'}).
 
-send_callback(Url, Body) ->
-    Opts = #{headers => #{'Content-Type' => <<"application/json">>}, close => true},
+send_callback(Url, Body, Delivery) ->
+    Headers = #{
+        'Content-Type' => <<"application/json">>,
+        'X-LI-Delivery' => atom_to_binary(Delivery)
+    },
+    Opts = #{headers => Headers, close => true},
     jhn_shttpc:post([Url], Body, Opts),
     ok.
